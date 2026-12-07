@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Game architecture
+- Keep the game simulation, input timing, procedural audio, and Canvas renderer in separate browser-safe modules under `src/game`; React owns the shell and HUD, not the 60 Hz physics loop.
+- Use Matter.js for collisions and tether constraints; generate the world deterministically so runs and simulated ghosts share a consistent course.
+- Read Canvas palette values from semantic CSS tokens; the renderer and interface must share the same visual system.
+- Store high scores, cosmetic unlocks, and achievements locally as explicitly requested; never access browser storage before hydration.
