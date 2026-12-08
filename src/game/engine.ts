@@ -1,9 +1,11 @@
 import Matter from 'matter-js';
 import { ChronoAudio } from './audio';
 import { OneButtonInput, chargePhase, nextFlow, onBeat, BPM, type Gesture } from './input';
-import { BIOMES, PERKS, makeChunk, type Anchor, type Chunk } from './world';
+import { BIOMES, MODES, PERKS, makeChunk, type Anchor, type Chunk } from './world';
+import { destructible, hits, levelInfo, moveHazard, MAX_LEVEL } from './obstacles';
+import { MAX_SAMPLES, SAMPLE_EVERY, addRun, courseKey, ghostPosition, loadGhosts, saveGhosts, type GhostRun, type GhostStore } from './ghosts';
 
-export type GameStatus = 'ready' | 'running' | 'dead' | 'upgrade' | 'paused';
+export type GameStatus = 'ready' | 'running' | 'dead' | 'upgrade' | 'paused' | 'cleared';
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
 export interface Projectile { x: number; y: number; vx: number; vy: number; reflected: boolean; life: number; }
 export interface Racer {
@@ -12,14 +14,15 @@ export interface Racer {
   brake: number; slam: boolean; tether: Matter.Constraint | null; anchor: Anchor | null;
   trail: { x: number; y: number }[]; dead: boolean; lastAction: string; actionAt: number;
 }
-export interface Progress { best: number[]; totalGems: number; runs: number; badges: string[]; skin: number; }
+export interface Progress { best: number[]; totalGems: number; runs: number; badges: string[]; skin: number; level: number; }
 export interface Snapshot {
   status: GameStatus; mode: number; distance: number; best: number; flow: number; score: number;
   gems: number; biome: string; duration: number; phase: string; action: string; beat: number;
   sector: number; bossHP: number; perkIndex: number; perks: string[]; winner: string;
-  progress: Progress;
+  progress: Progress; level: number; levelName: string; levelTwist: string; levelHint: string; levelProgress: number;
+  ghosts: number; ghostGap: number | null; ghostRank: number;
 }
-const emptyProgress = (): Progress => ({ best: [0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0 });
+const emptyProgress = (): Progress => ({ best: [0, 0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0, level: 1 });
 export class ChronoEngine {
   physics = Matter.Engine.create({ gravity: { x: 0, y: 1, scale: 0.0015 }, enableSleeping: false });
   audio = new ChronoAudio();
@@ -52,12 +55,19 @@ export class ChronoEngine {
   winner = '';
   plasmaY = 650;
   progress = emptyProgress();
+  level = 1;
+  frame = 0;
+  recording: number[] = [];
+  ghosts: GhostRun[] = [];
+  ghostStore: GhostStore = {};
+  finishX = Infinity;
   private lastHud = 0;
   private readyOffset = 0;
   constructor(private publish: (snapshot: Snapshot) => void) {
     try {
       const saved = JSON.parse(localStorage.getItem('chrono-tether-v1') ?? 'null') as Partial<Progress> | null;
-      if (saved && Array.isArray(saved.best)) this.progress = { ...emptyProgress(), ...saved };
+      if (saved && Array.isArray(saved.best)) { const base = emptyProgress(); this.progress = { ...base, ...saved, best: base.best.map((v, i) => saved.best?.[i] ?? v) }; }
+      this.ghostStore = loadGhosts();
     } catch { /* Storage can be unavailable in private browsing. */ }
     this.setup();
     Matter.Events.on(this.physics, 'collisionStart', (event: Matter.IEventCollision<Matter.Engine>) => {
@@ -92,6 +102,9 @@ export class ChronoEngine {
     this.distance = 0; this.sector = 1; this.perks = [];
     this.nextBoss = 1000; this.bossHP = 0; this.plasmaY = 650;
     this.winner = ''; this.flash = 0; this.shake = 0;
+    this.frame = 0; this.recording = [];
+    this.ghosts = this.mode === 3 ? [] : this.ghostStore[courseKey(this.mode, this.level)] ?? [];
+    this.finishX = this.mode === 4 ? (levelInfo(this.level).chunks + 1) * 1000 : Infinity;
     for (let i = 0; i < 3; i++) this.addChunk(i);
     const count = this.mode === 3 ? 2 : 1;
     for (let i = 0; i < count; i++) {
@@ -102,7 +115,7 @@ export class ChronoEngine {
     }
   }
   private addChunk(index: number) {
-    const chunk = makeChunk(index, this.mode);
+    const chunk = makeChunk(index, this.mode, this.level);
     if (this.mode !== 1) {
       const body = Matter.Bodies.rectangle(index * 1000 + 500, 62, 1000, 30, { isStatic: true, friction: 0, label: 'floor' });
       chunk.tiles.push({ body, x: index * 1000, y: 47, w: 1000, h: 30, kind: 'floor', phase: 0 });
@@ -124,13 +137,14 @@ export class ChronoEngine {
     this.sendSnapshot();
   }
   private start(time: number) {
+    if (this.mode === 4 && this.status === 'ready') this.level = Math.min(MAX_LEVEL, this.progress.level);
     this.setup(); this.status = 'running'; this.beatOrigin = time;
     this.audio.start();
     this.burst(220, 494, 'cyan', 25);
     this.sendSnapshot();
   }
   private gesture(index: number, gesture: Gesture, duration: number, time: number) {
-    if (this.status === 'ready' || this.status === 'dead') { this.start(time); return; }
+    if (this.status === 'ready' || this.status === 'dead' || this.status === 'cleared') { this.start(time); return; }
     if (this.status === 'upgrade') {
       const perk = PERKS[this.perkIndex];
       if (perk) this.perks.push(perk.id);
@@ -265,7 +279,28 @@ export class ChronoEngine {
     if (r.flow >= 8) this.unlock('IN THE FLOW');
     if (this.progress.totalGems >= 50) { this.unlock('GOLD RUSH'); this.progress.skin = 1; }
     if (this.progress.totalGems >= 200) { this.unlock('VOID RUNNER'); this.progress.skin = 2; }
-    try { localStorage.setItem('chrono-tether-v1', JSON.stringify(this.progress)); } catch { /* Best effort local persistence. */ }
+    this.saveProgress(); this.recordRun(false);
+    this.sendSnapshot();
+  }
+  private saveProgress() { try { localStorage.setItem('chrono-tether-v1', JSON.stringify(this.progress)); } catch { /* Best effort local persistence. */ } }
+  private recordRun(cleared: boolean) {
+    if (this.mode === 3 || this.frame < 60) return;
+    const run: GhostRun = { distance: Math.floor(this.distance), cleared, frames: this.frame, date: Date.now(), path: this.recording };
+    this.ghostStore = addRun(this.ghostStore, courseKey(this.mode, this.level), run, this.mode === 4 ? 3 : 4);
+    saveGhosts(this.ghostStore);
+  }
+  private clearLevel() {
+    const r = this.player;
+    this.status = 'cleared'; this.progress.runs++;
+    r.score += 1000 * this.level;
+    this.progress.totalGems += r.gems;
+    this.progress.best[4] = Math.max(this.progress.best[4] ?? 0, this.level);
+    if (this.level >= this.progress.level) this.progress.level = Math.min(MAX_LEVEL, this.level + 1);
+    if (this.level % 10 === 0) this.unlock(`TIER ${this.level / 10} MASTER`);
+    if (this.level === MAX_LEVEL) this.unlock('CHRONO LEGEND');
+    this.burst(r.body.position.x, r.body.position.y, 'gold', 70); this.flash = 0.5; this.audio.effect('nova', 16);
+    this.saveProgress(); this.recordRun(true);
+    if (this.level < MAX_LEVEL) this.level++;
     this.sendSnapshot();
   }
   update(time: number) {
@@ -273,7 +308,7 @@ export class ChronoEngine {
     if (!this.readyAt) this.readyAt = time;
     if (this.status === 'ready') {
       const held = this.player.input.duration(time);
-      this.mode = (Math.floor((time - this.readyAt + (held > 140 ? held * 3 : 0)) / 4500) + this.readyOffset) % 4;
+      this.mode = (Math.floor((time - this.readyAt + (held > 140 ? held * 3 : 0)) / 4500) + this.readyOffset) % MODES.length;
     }
     if (this.status === 'upgrade') this.perkIndex = Math.floor((time - this.upgradeAt) / 1300) % 3 + ((this.sector - 1) % 3);
     this.flash *= 0.88; this.shake *= 0.87;
@@ -299,6 +334,11 @@ export class ChronoEngine {
         Matter.Body.setPosition(t.body, { x: t.x + t.w / 2, y: t.y + t.h / 2 });
       }
     }
+    const beatTime = time - this.beatOrigin;
+    const target = this.player.body.position;
+    for (const chunk of this.chunks) for (const h of chunk.hazards) if (!h.dead) moveHazard(h, beatTime, target);
+    this.frame++;
+    if (this.frame % SAMPLE_EVERY === 0 && this.recording.length < MAX_SAMPLES * 2) this.recording.push(Math.round(target.x), Math.round(target.y));
     for (const r of this.racers) {
       if (r.dead) continue;
       const p = r.body.position;
@@ -323,7 +363,7 @@ export class ChronoEngine {
         r.tether.length = Math.max(55, r.tether.length - 1.4);
         Matter.Body.applyForce(r.body, p, { x: 0.0028, y: -0.0012 * this.gravity });
       } else if (r.brake < time || r.gliding) {
-        const base = this.mode === 2 ? 7.5 : 5.2;
+        const base = this.mode === 2 ? 7.5 : this.mode === 4 ? 5.2 + Math.min(2, levelInfo(this.level).tier * 0.45) : 5.2;
         if (this.mode === 1) {
           const direction = Math.floor(-p.y / 180) % 2 === 0 ? 1 : -1;
           const edgeDirection = p.x > 710 ? -1 : p.x < 70 ? 1 : direction;
@@ -345,9 +385,13 @@ export class ChronoEngine {
         }
         for (const hazard of c.hazards) {
           if (hazard.dead) continue;
-          const d = Math.hypot(hazard.x - p.x, hazard.y - (hazard.kind === 'spike' ? 18 : 0) - p.y);
-          if (d < 31) {
+          if (hazard.kind === 'vortex') {
+            const dx = hazard.x - p.x; const dy = hazard.y - p.y; const d = Math.hypot(dx, dy);
+            if (d < 280 && d > 1) Matter.Body.applyForce(r.body, p, { x: dx / d * hazard.amp, y: dy / d * hazard.amp });
+          }
+          if (hits(hazard, p.x, p.y, beatTime)) {
             if (r.shield > time || r.invulnerable > time || r.slam) {
+              if (!destructible(hazard.kind)) continue;
               hazard.dead = true; r.score += 100 * r.flow; this.burst(hazard.x, hazard.y, 'magenta', 20); this.hitStop();
               if (r.slam) Matter.Body.setVelocity(r.body, { x: 8, y: -14 * this.gravity });
             } else this.die(r);
@@ -383,7 +427,8 @@ export class ChronoEngine {
       }
       this.chunks = this.chunks.filter(c => c.index >= Math.floor(lead.x / 1000) - 1);
     }
-    if (this.distance >= this.nextBoss && this.bossHP === 0 && this.mode !== 1) {
+    if (this.mode === 4 && this.status === 'running' && this.player.body.position.x >= this.finishX) this.clearLevel();
+    if (this.distance >= this.nextBoss && this.bossHP === 0 && this.mode !== 1 && this.mode !== 4) {
       this.bossHP = 100; this.bossX = lead.x + 500; this.bossShotAt = time;
     }
     if (this.bossHP > 0) {
@@ -421,7 +466,25 @@ export class ChronoEngine {
     return { status: this.status, mode: this.mode, distance: Math.floor(this.distance), best: this.progress.best[this.mode] ?? 0,
       flow: r.flow, score: r.score, gems: r.gems, biome: BIOMES[(this.sector - 1) % 4] ?? 'NEON FOUNDRY',
       duration: Math.round(duration), phase: chargePhase(duration), action: duration > 140 ? 'HOLD' : r.lastAction,
-      beat, sector: this.sector, bossHP: this.bossHP, perkIndex: this.perkIndex, perks: this.perks, winner: this.winner, progress: this.progress };
+      beat, sector: this.sector, bossHP: this.bossHP, perkIndex: this.perkIndex, perks: this.perks, winner: this.winner, progress: this.progress,
+      level: this.status === 'ready' ? Math.min(MAX_LEVEL, this.progress.level) : this.level, ...this.levelText(),
+      levelProgress: this.mode === 4 && this.finishX < Infinity ? Math.min(1, Math.max(0, (r.body.position.x - 220) / (this.finishX - 220))) : 0,
+      ghosts: this.ghosts.length, ghostGap: this.ghostGap(), ghostRank: this.ghostRank() };
+  }
+  private levelText() {
+    const info = levelInfo(this.status === 'ready' ? this.progress.level : this.level);
+    return { levelName: info.name, levelTwist: info.twist, levelHint: info.hint };
+  }
+  /** Metres ahead (+) or behind (−) your personal-best ghost at this exact moment of the run. */
+  ghostGap(): number | null {
+    const pb = this.ghosts[0];
+    if (!pb || this.status === 'ready') return null;
+    const g = ghostPosition(pb, this.frame); const p = this.player.body.position;
+    return Math.round(this.mode === 1 ? (g.y - p.y) / 10 : (p.x - g.x) / 10);
+  }
+  ghostRank(): number {
+    const p = this.player.body.position;
+    return 1 + this.ghosts.filter(run => { const g = ghostPosition(run, this.frame); return this.mode === 1 ? g.y < p.y : g.x > p.x; }).length;
   }
   private sendSnapshot() { this.publish(this.snapshot()); }
   destroy() { this.audio.destroy(); Matter.Events.off(this.physics, 'collisionStart'); Matter.Composite.clear(this.physics.world, false); }

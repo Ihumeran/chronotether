@@ -1,10 +1,14 @@
 import Matter from 'matter-js';
+import { endlessHazards, levelHazards, levelInfo, makeHazard, random, type Hazard } from './obstacles';
+export { random };
+export type { Hazard };
 
 export const MODES = [
   { name: 'Odyssey', subtitle: 'CAMPAIGN SECTORS', code: '01', icon: 'orbit' },
   { name: 'The Tower', subtitle: 'ENDLESS ASCENT', code: '02', icon: 'tower' },
   { name: 'Rhythm Rush', subtitle: 'BEAT-SYNCED RUN', code: '03', icon: 'wave' },
   { name: 'One-Button Duel', subtitle: 'LOCAL · 2 PLAYERS', code: '04', icon: 'duel' },
+  { name: 'Level Run', subtitle: '50 HANDCRAFTED TRIALS', code: '05', icon: 'levels' },
 ] as const;
 export const BIOMES = ['NEON FOUNDRY', 'ZERO-G OBSERVATORY', 'INVERT SPIRE', 'VOID CORE'];
 export const PERKS = [
@@ -18,10 +22,8 @@ export type TileKind = 'floor' | 'platform' | 'phase' | 'piston' | 'cracked' | '
 export interface Tile { body: Matter.Body; x: number; y: number; w: number; h: number; kind: TileKind; phase: number; }
 export interface Anchor { x: number; y: number; }
 export interface Gem { x: number; y: number; taken: boolean; }
-export interface Hazard { x: number; y: number; kind: 'spike' | 'drone'; dead: boolean; }
 export interface Chunk { index: number; tiles: Tile[]; anchors: Anchor[]; gems: Gem[]; hazards: Hazard[]; }
-export function random(seed: number) { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-export function makeChunk(index: number, mode: number): Chunk {
+export function makeChunk(index: number, mode: number, level = 1): Chunk {
   const x = index * 1000;
   const tiles: Tile[] = [];
   const add = (px: number, py: number, w: number, h: number, kind: TileKind, phase = 0) => {
@@ -34,6 +36,10 @@ export function makeChunk(index: number, mode: number): Chunk {
     for (let j = 0; j < 6; j++) add(80 + (j % 2) * 350, base - j * 95, 200, 15, 'platform');
     return { index, tiles, anchors: Array.from({ length: 6 }, (_, j) => ({ x: 270 + (j % 2) * 220, y: base - j * 110 - 120 })), gems: Array.from({ length: 12 }, (_, j) => ({ x: 160 + (j % 2) * 350, y: base - j * 48 - 50, taken: false })), hazards: [] };
   }
+  if (mode === 4 && index > levelInfo(level).chunks) {
+    add(x, 520, 1000, 130, 'floor');
+    return { index, tiles, anchors: [], gems: [], hazards: [] };
+  }
   add(x, 520, 690, 130, 'floor');
   add(x + 810, 520, 190, 130, 'floor');
   add(x + 720, 415, 110, 16, 'platform');
@@ -45,6 +51,9 @@ export function makeChunk(index: number, mode: number): Chunk {
   } else add(550, 418, 145, 18, 'platform');
   const anchors = [{ x: x + 410, y: 205 - random(index + 2) * 65 }, { x: x + 765, y: 245 }];
   const gems = Array.from({ length: 7 }, (_, j) => ({ x: x + 325 + j * 45, y: 310 - Math.sin(j / 6 * Math.PI) * 70, taken: false }));
-  const hazards: Hazard[] = index === 0 ? [{ x: 620, y: 520, kind: 'spike', dead: false }] : [{ x: x + 180, y: 520, kind: 'spike', dead: false }, { x: x + 630, y: 520, kind: 'spike', dead: false }, { x: x + 890, y: 330, kind: 'drone', dead: false }];
+  const spike = (px: number) => makeHazard('spike', px, 520, 0, px);
+  const hazards: Hazard[] = index === 0 ? [spike(620)] : [spike(x + 180), spike(x + 630), makeHazard('drone', x + 890, 330, 0, index)];
+  if (mode === 4) hazards.push(...levelHazards(index, level));
+  else if (mode === 0 || mode === 2) hazards.push(...endlessHazards(index, mode));
   return { index, tiles, anchors, gems, hazards };
 }
