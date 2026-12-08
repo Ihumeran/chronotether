@@ -9,10 +9,11 @@ const initial: Snapshot = {
   status: 'ready', mode: 0, distance: 0, best: 0, flow: 1, score: 0, gems: 0,
   biome: 'NEON FOUNDRY', duration: 0, phase: 'tap', action: 'READY', beat: 0,
   sector: 1, bossHP: 0, perkIndex: 0, perks: [], winner: '',
-  progress: { best: [0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0 },
+  progress: { best: [0, 0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0, level: 1 },
+  level: 1, levelName: '', levelTwist: '', levelHint: '', levelProgress: 0, ghosts: 0, ghostGap: null, ghostRank: 1,
 };
-const titles = [['NEON', 'FOUNDRY'], ['PLASMA', 'ASCENT'], ['RHYTHM', 'RUSH'], ['PARALLEL', 'WORLDS']];
-const modeIcons = [Orbit, TowerControl, AudioLines, Swords];
+const titles = [['NEON', 'FOUNDRY'], ['PLASMA', 'ASCENT'], ['RHYTHM', 'RUSH'], ['PARALLEL', 'WORLDS'], ['LEVEL', 'RUN']];
+const modeIcons = [Orbit, TowerControl, AudioLines, Swords, Trophy];
 
 export function ChronoGame() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -117,6 +118,7 @@ export function ChronoGame() {
             <Button variant="launch" aria-label="Start selected game mode"><Zap />{hud.mode === 0 ? 'ENTER THE FOUNDRY' : 'LAUNCH RUN'}<ArrowRight /></Button>
             <span className="start-key">SPACE / CLICK / TAP TO BEGIN</span>
           </div></div>}
+          {hud.status === 'cleared' && <div className="start-overlay"><div className="start-content"><div className="sector-eyebrow">LEVEL CLEARED</div><h2 className="sector-title">NEXT<span>LEVEL {String(hud.level).padStart(2, '0')}</span></h2><p className="sector-caption">{hud.levelName} · {hud.levelTwist}</p><Button variant="launch" aria-label="Next level"><Zap />NEXT LEVEL<ArrowRight /></Button></div></div>}
           {hud.status === 'dead' && <div className="start-overlay"><div className="start-content">
             <div className="sector-eyebrow">{hud.winner || 'SIGNAL LOST'}</div>
             <h2 className="sector-title death-title">RUN<span>TERMINATED</span></h2>
@@ -126,7 +128,7 @@ export function ChronoGame() {
           {hud.status === 'paused' && <div className="start-overlay"><div className="start-content"><div className="sector-eyebrow">TIME SUSPENDED</div><h2 className="sector-title">PAUSED</h2><Button variant="launch" aria-label="Resume game"><ArrowRight />RESUME RUN</Button></div></div>}
           {hud.status === 'upgrade' && <div className="start-overlay"><div className="start-content"><div className="sector-eyebrow">SECTOR COMPLETE</div><h2 className="sector-title">OVERCLOCK</h2><div className="upgrade-orbs">{PERKS.slice((hud.sector - 1) % 3, (hud.sector - 1) % 3 + 3).map((perk, i) => <div className={`upgrade-orb ${i + (hud.sector - 1) % 3 === hud.perkIndex ? 'selected' : ''}`} key={perk.id}><Cpu />{perk.name}<small>{perk.description}</small></div>)}</div><Button variant="launch" aria-label="Select highlighted upgrade"><Zap />LOCK IN UPGRADE</Button></div></div>}
           {running && hud.action !== 'READY' && hud.duration === 0 && <div className={`run-action ${nova ? 'nova' : ''}`}>{hud.action}</div>}
-          <div className="ghost-tag"><Ghost />GHOST-SYNC<span className="text-primary">/</span>04 PHANTOMS</div>
+          <div className="ghost-tag"><Ghost />GHOST-SYNC<span className="text-primary">/</span>{hud.ghosts} RUNS{hud.ghostGap !== null && <> · PB {hud.ghostGap >= 0 ? '+' : ''}{hud.ghostGap}m · P{hud.ghostRank}</>}</div>
           <div className="input-visualizer" aria-label="Live input timing">
             <div className="input-top"><span>INPUT MONITOR</span><CircleDot className={`size-2 ${hud.duration > 0 ? 'text-primary' : ''}`} /></div>
             <div className="input-readout"><strong className={nova ? 'text-foreground' : hud.phase === 'burnout' ? 'text-magenta' : hud.phase === 'gold' ? 'text-gold' : ''}>{nova ? 'SUPERNOVA!' : hud.duration > 0 ? hud.duration < 140 ? 'TAP' : 'HOLD' : hud.action === 'READY' ? 'AWAITING INPUT' : hud.action === 'GRAVITY INVERT' || hud.action === 'METEOR SLAM' || hud.action === 'TETHER-CUT' || hud.action === 'PHASE-DROP' ? 'DOUBLE-TAP' : 'RELEASE'}</strong><span>{String(hud.duration).padStart(3, '0')}ms</span></div>
