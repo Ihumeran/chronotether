@@ -52,8 +52,9 @@ export function makeChunk(index: number, mode: number, level = 1): Chunk {
   const anchors = [{ x: x + 410, y: 205 - random(index + 2) * 65 }, { x: x + 765, y: 245 }];
   const gems = Array.from({ length: 7 }, (_, j) => ({ x: x + 325 + j * 45, y: 310 - Math.sin(j / 6 * Math.PI) * 70, taken: false }));
   const spike = (px: number) => makeHazard('spike', px, 520, 0, px);
-  const hazards: Hazard[] = index === 0 ? [spike(620)] : [spike(x + 180), spike(x + 630), makeHazard('drone', x + 890, 330, 0, index)];
-  if (mode === 4) hazards.push(...levelHazards(index, level));
-  else if (mode === 0 || mode === 2) hazards.push(...endlessHazards(index, mode));
+  const hazards: Hazard[] = index === 0 ? [] : [spike(x + 180), spike(x + 630)];
+  const advanced = mode === 4 ? levelHazards(index, level) : mode === 0 || mode === 2 ? endlessHazards(index, mode) : [];
+  // New signature traps replace the old spike/drone pack, never stack on top.
+  if (advanced.length) hazards.splice(0, hazards.length, ...advanced);
   return { index, tiles, anchors, gems, hazards };
 }

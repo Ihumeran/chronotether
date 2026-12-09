@@ -34,3 +34,7 @@ use the editor.
 - Use Matter.js for collisions and tether constraints; generate the world deterministically so runs and simulated ghosts share a consistent course.
 - Read Canvas palette values from semantic CSS tokens; the renderer and interface must share the same visual system.
 - Store high scores, cosmetic unlocks, and achievements locally as explicitly requested; never access browser storage before hydration.
+
+- Keep hazard concepts in a same-origin, bounded-input streaming server route used by the in-game workshop; generate text only, never execute generated code or inject it into courses. This keeps AI ideas separate from the deterministic competition simulation.
+- Base trap rendering and motion on simulation frames, and record a frame-zero ghost position; real runs then share the same course timing independent of pauses and rendering rate.
+- Advanced hazards replace base hazard packs and use at most two widely spaced slots per section; progression adds variety without compounding unavoidable collisions.

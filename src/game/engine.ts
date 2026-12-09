@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { ChronoAudio } from './audio';
+import { ChronoAudio, soundtrackIntensity } from './audio';
 import { OneButtonInput, chargePhase, nextFlow, onBeat, BPM, type Gesture } from './input';
 import { BIOMES, MODES, PERKS, makeChunk, type Anchor, type Chunk } from './world';
 import { destructible, hits, levelInfo, moveHazard, MAX_LEVEL } from './obstacles';
@@ -63,6 +63,13 @@ export class ChronoEngine {
   finishX = Infinity;
   private lastHud = 0;
   private readyOffset = 0;
+  private selectedMode: number | null = null;
+  selectMode(mode: number) {
+    if (this.status === 'running' || this.status === 'upgrade') return;
+    this.audio.stop(); this.selectedMode = Math.max(0, Math.min(MODES.length - 1, mode));
+    this.mode = this.selectedMode; this.level = Math.min(MAX_LEVEL, this.progress.level);
+    this.setup(); this.status = 'ready'; this.sendSnapshot();
+  }
   constructor(private publish: (snapshot: Snapshot) => void) {
     try {
       const saved = JSON.parse(localStorage.getItem('chrono-tether-v1') ?? 'null') as Partial<Progress> | null;
@@ -102,7 +109,7 @@ export class ChronoEngine {
     this.distance = 0; this.sector = 1; this.perks = [];
     this.nextBoss = 1000; this.bossHP = 0; this.plasmaY = 650;
     this.winner = ''; this.flash = 0; this.shake = 0;
-    this.frame = 0; this.recording = [];
+    this.frame = 0; this.recording = [220, 494];
     this.ghosts = this.mode === 3 ? [] : this.ghostStore[courseKey(this.mode, this.level)] ?? [];
     this.finishX = this.mode === 4 ? (levelInfo(this.level).chunks + 1) * 1000 : Infinity;
     for (let i = 0; i < 3; i++) this.addChunk(i);
@@ -124,7 +131,7 @@ export class ChronoEngine {
     Matter.Composite.add(this.physics.world, chunk.tiles.map(t => t.body));
   }
   press(index = 0, time = performance.now()) {
-    this.audio.start();
+    if (this.status !== 'ready' && this.status !== 'dead' && this.status !== 'cleared') this.audio.start();
     if (this.status === 'paused') { this.status = 'running'; this.beatOrigin = time; }
     const r = this.racers[index] ?? this.player;
     r.input.down(time);
@@ -139,7 +146,7 @@ export class ChronoEngine {
   private start(time: number) {
     if (this.mode === 4 && this.status === 'ready') this.level = Math.min(MAX_LEVEL, this.progress.level);
     this.setup(); this.status = 'running'; this.beatOrigin = time;
-    this.audio.start();
+    this.audio.start(true);
     this.burst(220, 494, 'cyan', 25);
     this.sendSnapshot();
   }
@@ -272,7 +279,7 @@ export class ChronoEngine {
       const winner = this.racers.findIndex(p => !p.dead);
       this.winner = `PLAYER ${winner + 1} WINS`;
     }
-    this.status = 'dead'; this.progress.runs++;
+    this.status = 'dead'; this.audio.stop(); this.progress.runs++;
     this.progress.best[this.mode] = Math.max(this.progress.best[this.mode] ?? 0, Math.floor(this.distance));
     this.progress.totalGems += this.racers.reduce((n, p) => n + p.gems, 0);
     if (this.distance >= 100) this.unlock('FIRST CENTURY');
@@ -291,7 +298,7 @@ export class ChronoEngine {
   }
   private clearLevel() {
     const r = this.player;
-    this.status = 'cleared'; this.progress.runs++;
+    this.status = 'cleared'; this.audio.stop(); this.progress.runs++;
     r.score += 1000 * this.level;
     this.progress.totalGems += r.gems;
     this.progress.best[4] = Math.max(this.progress.best[4] ?? 0, this.level);
@@ -308,7 +315,8 @@ export class ChronoEngine {
     if (!this.readyAt) this.readyAt = time;
     if (this.status === 'ready') {
       const held = this.player.input.duration(time);
-      this.mode = (Math.floor((time - this.readyAt + (held > 140 ? held * 3 : 0)) / 4500) + this.readyOffset) % MODES.length;
+      const nextMode = this.selectedMode ?? (Math.floor((time - this.readyAt + (held > 140 ? held * 3 : 0)) / 4500) + this.readyOffset) % MODES.length;
+      if (nextMode !== this.mode) { this.mode = nextMode; this.setup(); }
     }
     if (this.status === 'upgrade') this.perkIndex = Math.floor((time - this.upgradeAt) / 1300) % 3 + ((this.sector - 1) % 3);
     this.flash *= 0.88; this.shake *= 0.87;
@@ -334,8 +342,9 @@ export class ChronoEngine {
         Matter.Body.setPosition(t.body, { x: t.x + t.w / 2, y: t.y + t.h / 2 });
       }
     }
-    const beatTime = time - this.beatOrigin;
-    const target = this.player.body.position;
+    const beatTime = this.frame * 1000 / 60;
+    this.audio.intensity = soundtrackIntensity(this.distance, this.player.flow, this.bossHP > 0);
+    const target = { ...this.player.body.position };
     for (const chunk of this.chunks) for (const h of chunk.hazards) if (!h.dead) moveHazard(h, beatTime, target);
     this.frame++;
     if (this.frame % SAMPLE_EVERY === 0 && this.recording.length < MAX_SAMPLES * 2) this.recording.push(Math.round(target.x), Math.round(target.y));

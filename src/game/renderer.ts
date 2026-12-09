@@ -1,6 +1,8 @@
 import { chargePhase } from './input';
 import { ChronoEngine, type Racer } from './engine';
 import { random, type Tile } from './world';
+import { pulseRadius, type Hazard } from './obstacles';
+import { ghostPosition } from './ghosts';
 
 export interface Palette { background: string; cyan: string; gold: string; magenta: string; white: string; muted: string; line: string; panel: string; distant: string; sky: string; }
 export function readPalette(): Palette {
@@ -115,25 +117,23 @@ export class ChronoRenderer {
         c.save(); c.translate(gem.x, gem.y + Math.sin(t * 3 + gem.x) * 3); c.fillStyle = p.gold; c.shadowColor = p.gold; c.shadowBlur = 12;
         this.diamond(0, 0, 5); c.fill(); c.shadowBlur = 0; c.globalAlpha = 0.2; c.strokeStyle = p.gold; this.diamond(0, 0, 9); c.stroke(); c.restore();
       }
-      for (const hazard of chunk.hazards) if (!hazard.dead) {
-        c.fillStyle = p.magenta; c.strokeStyle = p.magenta; c.shadowColor = p.magenta; c.shadowBlur = 14;
-        if (hazard.kind === 'spike') {
-          for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(hazard.x + i * 14 - 7, hazard.y); c.lineTo(hazard.x + i * 14, hazard.y - 22); c.lineTo(hazard.x + i * 14 + 7, hazard.y); c.closePath(); c.fill(); }
-        } else {
-          c.save(); c.translate(hazard.x, hazard.y); c.rotate(Math.sin(t) * 0.2);
-          c.strokeRect(-16, -10, 32, 20); c.fillRect(-4, -3, 8, 6); c.beginPath(); c.moveTo(-28, -3); c.lineTo(-16, 0); c.lineTo(-28, 5); c.moveTo(28, -3); c.lineTo(16, 0); c.lineTo(28, 5); c.stroke(); c.restore();
-        }
-        c.shadowBlur = 0;
-      }
+      for (const hazard of chunk.hazards) if (!hazard.dead) this.hazard(hazard, game.frame * 1000 / 60);
     }
-    // Simulated ghost racers follow repeatable alternate routes.
-    for (let i = 0; i < 4; i++) {
-      const gx = ready ? 610 + i * 105 : racer.body.position.x + 120 + i * 100 + Math.sin(t * 0.4 + i) * 160;
-      const gy = ready ? 380 - i * 33 : game.mode === 1 ? racer.body.position.y - i * 60 : 455 - Math.max(0, Math.sin(gx / 170 + i)) * (150 + i * 25);
-      c.globalAlpha = 0.16 - i * 0.02; c.strokeStyle = i % 2 === 0 ? p.cyan : p.magenta; c.lineWidth = 1.4;
-      c.beginPath(); c.moveTo(gx - 65, gy + 10); c.quadraticCurveTo(gx - 25, gy + 18, gx, gy); c.stroke();
-      this.diamond(gx, gy, 9); c.stroke();
-      if (i === 0 && !ready) { c.font = '8px "IBM Plex Mono", monospace'; c.fillStyle = p.cyan; c.fillText('PHANTOM_01', gx - 22, gy - 20); }
+    for (const [i, run] of game.ghosts.entries()) {
+      const g = ghostPosition(run, game.frame);
+      if (g.x < cameraX - 100 || g.x > cameraX + width + 100) continue;
+      c.save(); c.globalAlpha = g.done ? 0.25 : 0.65;
+      c.strokeStyle = i === 0 ? p.gold : p.cyan; c.fillStyle = c.strokeStyle; c.lineWidth = 1.5;
+      c.setLineDash([3, 3]); this.diamond(g.x, g.y, 13); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.moveTo(g.x - 35, g.y + 4); c.lineTo(g.x - 15, g.y + 4); c.stroke();
+      c.font = '10px "IBM Plex Mono", monospace';
+      c.fillText(`${i === 0 ? 'PB' : `SAVED ${i + 1}`} · ${(run.frames / 60).toFixed(1)}s${g.done ? ' / END' : ''}`, g.x - 20, g.y - 25);
+      c.restore();
+    }
+    if (game.mode === 4 && Number.isFinite(game.finishX)) {
+      c.strokeStyle = p.gold; c.lineWidth = 4; c.setLineDash([12, 12]);
+      c.beginPath(); c.moveTo(game.finishX, 80); c.lineTo(game.finishX, 520); c.stroke(); c.setLineDash([]);
+      c.fillStyle = p.gold; c.font = '13px "IBM Plex Mono", monospace'; c.fillText('FINISH', game.finishX - 28, 110);
     }
     c.globalAlpha = 1;
     if (ready) {
@@ -162,6 +162,56 @@ export class ChronoRenderer {
     // Quiet framing marks, like a live instrument feed.
     c.strokeStyle = p.line; c.lineWidth = 1;
     for (const x of [18, width - 18]) for (const y of [18, 632]) { const dx = x < width / 2 ? 12 : -12; const dy = y < 300 ? 12 : -12; c.beginPath(); c.moveTo(x, y + dy); c.lineTo(x, y); c.lineTo(x + dx, y); c.stroke(); }
+    c.restore();
+  }
+  private hazard(h: Hazard, beatTime: number) {
+    const c = this.ctx; const p = this.palette;
+    const cycle = (beatTime / (60000 / 128) / h.beats + h.offset / 8) % 1;
+    c.save(); c.strokeStyle = h.active ? p.magenta : p.gold; c.fillStyle = c.strokeStyle;
+    c.lineWidth = 2; c.shadowColor = c.strokeStyle; c.shadowBlur = h.active ? 9 : 0;
+    switch (h.kind) {
+      case 'spike':
+        for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(h.x + i * 14 - 7, h.y); c.lineTo(h.x + i * 14, h.y - 22); c.lineTo(h.x + i * 14 + 7, h.y); c.closePath(); c.fill(); } break;
+      case 'laser':
+        c.globalAlpha = h.active ? 0.75 : 0.3; c.setLineDash(h.active ? [] : [5, 8]);
+        c.strokeRect(h.x - h.size, 60, h.size * 2, 460); c.setLineDash([]);
+        c.globalAlpha = 1; c.fillRect(h.x - 16, 60, 32, 10); c.fillRect(h.x - 16, 510, 32, 10); break;
+      case 'flame':
+        c.strokeRect(h.x - 20, h.by - 8, 40, 8);
+        c.globalAlpha = h.active ? 0.8 : 0.3;
+        if (!h.active) c.setLineDash([4, 8]);
+        c.strokeRect(h.x - h.size, h.by - h.amp, h.size * 2, h.amp);
+        if (h.active) { c.globalAlpha = 0.3; c.fillRect(h.x - h.size, h.by - h.amp, h.size * 2, h.amp); } break;
+      case 'crusher':
+        c.globalAlpha = 0.3; c.strokeRect(h.x - h.size, 70, h.size * 2, 400); c.globalAlpha = 1;
+        c.fillStyle = p.panel; c.fillRect(h.x - h.size, h.y - 400, h.size * 2, 430);
+        c.strokeRect(h.x - h.size, h.y - 400, h.size * 2, 430);
+        c.fillStyle = p.gold; c.fillRect(h.x - h.size, h.y + 20, h.size * 2, 10); break;
+      case 'sweeper':
+        c.globalAlpha = 0.3; c.strokeRect(h.x - 140, h.by - h.amp, 280, h.amp * 2);
+        c.globalAlpha = 0.85; c.strokeRect(h.x - 140, h.y - h.size, 280, h.size * 2); this.diamond(h.x, h.y, 13); c.fill(); break;
+      case 'pulse':
+        this.circle(h.x, h.y, pulseRadius(h, beatTime)); c.stroke(); this.diamond(h.x, h.y, 10); c.fill(); break;
+      case 'vortex':
+        c.globalAlpha = 0.25; this.circle(h.x, h.y, 100); c.stroke(); c.globalAlpha = 1;
+        for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(h.x, h.y, h.size + i * 12, cycle * Math.PI * 2 + i, cycle * Math.PI * 2 + i + Math.PI); c.stroke(); }
+        c.fillStyle = p.background; this.circle(h.x, h.y, h.size); c.fill(); c.stroke(); break;
+      case 'orbit':
+        c.globalAlpha = 0.25; c.setLineDash([3, 9]); this.circle(h.bx, h.by, h.amp); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+        this.diamond(h.x, h.y, h.size); c.fill(); break;
+      case 'shuttle':
+        c.globalAlpha = 0.3; c.setLineDash([5, 7]); c.strokeRect(h.bx - h.amp - h.size, h.by - h.size - 30, (h.amp + h.size) * 2, (h.size + 30) * 2); c.setLineDash([]); c.globalAlpha = 1;
+        c.fillStyle = p.panel; c.fillRect(h.x - h.size, h.y - h.size - 30, h.size * 2, (h.size + 30) * 2); c.strokeRect(h.x - h.size, h.y - h.size - 30, h.size * 2, (h.size + 30) * 2); this.diamond(h.x, h.y, 13); c.stroke(); break;
+      case 'saw':
+        c.translate(h.x, h.y); c.rotate(beatTime * 0.008); c.beginPath();
+        for (let i = 0; i < 32; i++) { const angle = i / 32 * Math.PI * 2; const radius = i % 2 ? h.size - 5 : h.size; c.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius); }
+        c.closePath(); c.stroke(); this.circle(0, 0, 6); c.fill(); break;
+      case 'mine':
+        this.circle(h.x, h.y, h.size); c.stroke(); this.diamond(h.x, h.y, 8); c.fill();
+        for (let i = 0; i < 4; i++) { const angle = i * Math.PI / 2; c.beginPath(); c.moveTo(h.x + Math.cos(angle) * h.size, h.y + Math.sin(angle) * h.size); c.lineTo(h.x + Math.cos(angle) * (h.size + 8), h.y + Math.sin(angle) * (h.size + 8)); c.stroke(); } break;
+      case 'drone':
+        c.strokeRect(h.x - 16, h.y - 10, 32, 20); c.fillRect(h.x - 4, h.y - 3, 8, 6); break;
+    }
     c.restore();
   }
   private tile(tile: Tile, phase: number, cameraX: number, width: number) {

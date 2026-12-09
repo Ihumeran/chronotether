@@ -1,5 +1,5 @@
-# CHRONO-TETHER
-- [ ] Build one-button input, physics, procedural world, and audio modules.
-- [ ] Add four modes, boss encounters, upgrades, ghosts, and local progression.
-- [ ] Create the neon game screen and live timing HUD.
-- [ ] Test timing rules and verify desktop/mobile gameplay.
+# CHRONO-TETHER current request
+- [ ] Add an adaptive energetic procedural soundtrack and mute control.
+- [ ] Draw all traps and recorded ghost racers; cap density and improve warning windows.
+- [ ] Add an AI hazard concept workshop backed by AI Gateway.
+- [ ] Test balancing rules and play Level Run, Odyssey, and Rhythm Rush; verify mobile layout.

@@ -30,9 +30,9 @@ export const TIERS = [
 export const MAX_LEVEL = 50;
 export function levelInfo(level: number) {
   const n = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
-  const sig = SIGNATURES[(n - 1) % SIGNATURES.length] ?? SIGNATURES[0]!;
+  const sig = SIGNATURES[(n - 1) % SIGNATURES.length] ?? { kind: 'saw' as const, name: 'BUZZSAW SHAFT', hint: 'Time your jump' };
   const tier = Math.floor((n - 1) / SIGNATURES.length);
-  const t = TIERS[tier] ?? TIERS[0]!;
+  const t = TIERS[tier] ?? { suffix: '', twist: 'INTRO' };
   return { level: n, tier, kind: sig.kind, name: sig.name + t.suffix, hint: sig.hint, twist: t.twist, chunks: 3 + Math.floor(n / 6), difficulty: (n - 1) / (MAX_LEVEL - 1) };
 }
 export function makeHazard(kind: HazardKind, x: number, y: number, difficulty: number, seed: number): Hazard {
@@ -41,9 +41,9 @@ export function makeHazard(kind: HazardKind, x: number, y: number, difficulty: n
   const presets: Record<HazardKind, [number, number, number, number]> = {
     // [base y, amplitude, period in beats, size]
     spike: [y, 0, 1, 31], drone: [y, 0, 1, 31],
-    saw: [380, 110 + d * 60, 4 - d * 2, 22], laser: [60, 0, 4 - d * 2, 9], crusher: [70, 0, 8 - d * 4, 34],
+    saw: [380, 90 + d * 40, 4, 22], laser: [60, 0, 4, 9], crusher: [70, 0, 8 - d * 2, 34],
     pulse: [y, 150 + d * 70, 4 - d * 2, 10], orbit: [330, 85 + d * 25, 8 - d * 4, 14], flame: [520, 220 + d * 80, 4 - d * 2, 15],
-    sweeper: [300, 190, 8 - d * 4, 8], mine: [y, 0.9 + d * 1.6, 1, 18], vortex: [330, 0.00025 + d * 0.0004, 1, 22], shuttle: [470, 120 + d * 90, 4 - d * 2, 24],
+    sweeper: [300, 160, 8 - d * 2, 8], mine: [330, 0.9 + d * 0.7, 1, 18], vortex: [330, 0.00015 + d * 0.0002, 1, 22], shuttle: [360, 65 + d * 25, 4, 24],
   };
   const [by, amp, beats, size] = presets[kind];
   return { x, y: by, bx: x, by, kind, dead: false, amp, beats: Math.max(1, beats), offset, active: true, size };
@@ -85,19 +85,20 @@ export function hits(h: Hazard, px: number, py: number, beatTime: number): boole
 /** Energy traps can be dodged with invulnerability but never destroyed. */
 export function destructible(kind: HazardKind) { return kind === 'spike' || kind === 'drone' || kind === 'saw' || kind === 'mine' || kind === 'orbit' || kind === 'shuttle'; }
 
-const SLOTS = [300, 470, 640, 880];
+// Leave at least 550 world units between trap centres, plus a clear opening chunk.
+const SLOTS = [300, 850];
 /** Endless modes unlock a new trap every few chunks and pile more on as you go deeper. */
 export function endlessHazards(index: number, mode: number): Hazard[] {
   if (index < 3) return [];
   const unlocked = Math.min(SIGNATURES.length, Math.floor((index - 3) / 3) + 1);
-  const count = Math.min(SLOTS.length, 1 + Math.floor(index / 9));
+  const count = index < 18 ? 1 : 2;
   const difficulty = Math.min(1, index / 45);
   const out: Hazard[] = [];
   for (let i = 0; i < count; i++) {
     const pick = i === 0 ? unlocked - 1 : Math.floor(random(index * 7 + i) * unlocked);
     let kind = SIGNATURES[pick]?.kind ?? 'saw';
     if (mode === 2 && i === count - 1) kind = 'pulse';
-    const slot = SLOTS[(i + index) % SLOTS.length] ?? 470;
+    const slot = SLOTS[i] ?? 300;
     out.push(makeHazard(kind, index * 1000 + slot, 470, difficulty, index * 13 + i));
   }
   return out;
@@ -106,9 +107,9 @@ export function levelHazards(index: number, level: number): Hazard[] {
   const info = levelInfo(level);
   if (index === 0) return [];
   const prev = SIGNATURES[(level + 4) % SIGNATURES.length]?.kind ?? 'saw';
-  const count = info.tier >= 2 ? 3 : info.tier >= 1 ? 2 : 1 + (index % 2);
+  const count = info.tier >= 3 ? 2 : 1;
   const out: Hazard[] = [];
-  for (let i = 0; i < Math.min(SLOTS.length, count + (info.tier >= 4 ? 1 : 0)); i++) {
+  for (let i = 0; i < count; i++) {
     let kind = info.kind;
     if (info.tier >= 3 && i % 2 === 1) kind = prev;
     if (info.tier >= 4 && i === 3) kind = SIGNATURES[Math.floor(random(index + level) * SIGNATURES.length)]?.kind ?? 'saw';
