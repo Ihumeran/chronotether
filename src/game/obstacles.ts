@@ -7,6 +7,7 @@ export type HazardKind = 'spike' | 'drone' | 'saw' | 'laser' | 'crusher' | 'puls
 export interface Hazard {
   x: number; y: number; kind: HazardKind; dead: boolean;
   bx: number; by: number; amp: number; beats: number; offset: number; active: boolean; size: number;
+  custom?: { name: string; color: 'cyan' | 'gold' | 'magenta' };
 }
 export const SIGNATURES: { kind: HazardKind; name: string; hint: string }[] = [
   { kind: 'saw', name: 'BUZZSAW SHAFT', hint: 'Spinning blades rise and fall on the beat' },
@@ -64,6 +65,7 @@ export function moveHazard(h: Hazard, beatTime: number, target?: { x: number; y:
     case 'mine': if (target && Math.hypot(target.x - h.x, target.y - h.y) < 360) { const a = Math.atan2(target.y - h.y, target.x - h.x); h.x += Math.cos(a) * h.amp; h.y += Math.sin(a) * h.amp; } break;
     default: break;
   }
+  if (h.custom) h.active = cycle >= 0.5;
   return cycle;
 }
 /** Ring radius for shockwave cores. */

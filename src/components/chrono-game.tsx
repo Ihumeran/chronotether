@@ -5,6 +5,7 @@ import { ChronoEngine, type Snapshot } from '@/game/engine';
 import { ChronoRenderer } from '@/game/renderer';
 import { HazardWorkshop } from './hazard-workshop';
 import { MODES, PERKS } from '@/game/world';
+import { type CustomHazard } from '@/game/custom-hazards';
 
 const initial: Snapshot = {
   status: 'ready', mode: 0, distance: 0, best: 0, flow: 1, score: 0, gems: 0,
@@ -13,14 +14,15 @@ const initial: Snapshot = {
   progress: { best: [0, 0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0, level: 1 },
   level: 1, levelName: '', levelTwist: '', levelHint: '', levelProgress: 0, ghosts: 0, ghostGap: null, ghostRank: 1,
 };
-const titles = [['NEON', 'FOUNDRY'], ['PLASMA', 'ASCENT'], ['RHYTHM', 'RUSH'], ['PARALLEL', 'WORLDS'], ['LEVEL', 'RUN']];
-const modeIcons = [Orbit, TowerControl, AudioLines, Swords, Trophy];
+const titles = [['NEON', 'FOUNDRY'], ['PLASMA', 'ASCENT'], ['RHYTHM', 'RUSH'], ['PARALLEL', 'WORLDS'], ['LEVEL', 'RUN'], ['YOUR', 'THOUGHTS']];
+const modeIcons = [Orbit, TowerControl, AudioLines, Swords, Trophy, Sparkles];
 
 export function ChronoGame() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<ChronoEngine | null>(null);
   const [muted, setMuted] = useState(false);
   const [hud, setHud] = useState<Snapshot>(initial);
+  const [designs, setDesigns] = useState<CustomHazard[]>([]);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -122,7 +124,7 @@ export function ChronoGame() {
           {hud.status === 'ready' && <div className="start-overlay"><div className="start-content">
             <div className="sector-eyebrow">{mode.name.toUpperCase()} / {mode.code}</div>
             <h2 className="sector-title">{title?.[0]}<span>{title?.[1]}</span></h2>
-            <p className="sector-caption">{hud.mode === 3 ? 'TWO RUNNERS. ONE SHARED GRAVITY.' : hud.mode === 2 ? 'FIND THE BEAT. ENTER THE FLOW.' : hud.mode === 1 ? 'THE ONLY WAY IS UP.' : hud.mode === 4 ? `${hud.levelName} · ${hud.levelTwist}` : 'TIME BENDS. MOMENTUM NEVER STOPS.'}</p>
+            <p className="sector-caption">{hud.mode === 5 ? 'YOUR IMAGINATION. INFINITE MOMENTUM.' : hud.mode === 3 ? 'TWO RUNNERS. ONE SHARED GRAVITY.' : hud.mode === 2 ? 'FIND THE BEAT. ENTER THE FLOW.' : hud.mode === 1 ? 'THE ONLY WAY IS UP.' : hud.mode === 4 ? `${hud.levelName} · ${hud.levelTwist}` : 'TIME BENDS. MOMENTUM NEVER STOPS.'}</p>
             <Button variant="launch" onClick={launch} aria-label="Start selected game mode"><Zap />{hud.mode === 0 ? 'ENTER THE FOUNDRY' : 'LAUNCH RUN'}<ArrowRight /></Button>
             <span className="start-key">SPACE / CLICK / TAP TO BEGIN</span>
           </div></div>}
@@ -137,7 +139,7 @@ export function ChronoGame() {
           {hud.status === 'upgrade' && <div className="start-overlay"><div className="start-content"><div className="sector-eyebrow">SECTOR COMPLETE</div><h2 className="sector-title">OVERCLOCK</h2><div className="upgrade-orbs">{PERKS.slice((hud.sector - 1) % 3, (hud.sector - 1) % 3 + 3).map((perk, i) => <div className={`upgrade-orb ${i + (hud.sector - 1) % 3 === hud.perkIndex ? 'selected' : ''}`} key={perk.id}><Cpu />{perk.name}<small>{perk.description}</small></div>)}</div><Button variant="launch" onClick={launch} aria-label="Select highlighted upgrade"><Zap />LOCK IN UPGRADE</Button></div></div>}
           {running && hud.action !== 'READY' && hud.duration === 0 && <div className={`run-action ${nova ? 'nova' : ''}`}>{hud.action}</div>}
           {hud.mode === 4 && running && <div className="level-tracker"><span>LEVEL {hud.level} / 50 · {hud.levelName}</span><progress value={hud.levelProgress} max={1} aria-label="Level progress" /></div>}
-          <div className="ghost-tag"><Ghost />GHOST-SYNC<span className="text-primary">/</span>{hud.ghosts} RUNS{hud.ghostGap !== null && <> · PB {hud.ghostGap >= 0 ? '+' : ''}{hud.ghostGap}m · P{hud.ghostRank}</>}</div>
+          <div className="ghost-tag">{hud.mode === 5 ? <><Sparkles />{designs.length} CUSTOM HAZARDS<span className="text-primary">/</span>ENDLESS</> : <><Ghost />GHOST-SYNC<span className="text-primary">/</span>{hud.ghosts} RUNS{hud.ghostGap !== null && <> · PB {hud.ghostGap >= 0 ? '+' : ''}{hud.ghostGap}m · P{hud.ghostRank}</>}</>}</div>
           <div className="input-visualizer" aria-label="Live input timing">
             <div className="input-top"><span>INPUT MONITOR</span><CircleDot className={`size-2 ${hud.duration > 0 ? 'text-primary' : ''}`} /></div>
             <div className="input-readout"><strong className={nova ? 'text-foreground' : hud.phase === 'burnout' ? 'text-magenta' : hud.phase === 'gold' ? 'text-gold' : ''}>{nova ? 'SUPERNOVA!' : hud.duration > 0 ? hud.duration < 140 ? 'TAP' : 'HOLD' : hud.action === 'READY' ? 'AWAITING INPUT' : hud.action === 'GRAVITY INVERT' || hud.action === 'METEOR SLAM' || hud.action === 'TETHER-CUT' || hud.action === 'PHASE-DROP' ? 'DOUBLE-TAP' : 'RELEASE'}</strong><span>{String(hud.duration).padStart(3, '0')}ms</span></div>
@@ -159,7 +161,13 @@ export function ChronoGame() {
         <div className="control-item"><div className="control-symbol"><CircleDot /></div><div><div className="control-label">DOUBLE-TAP</div><div className="control-detail">&lt;240ms / INVERSION</div></div></div>
         <div className="control-item nova-control"><div className="control-symbol"><Zap className="text-gold" /></div><div><div className="control-label">SUPERNOVA</div><div className="control-detail">450–580ms / PERFECT RELEASE</div></div></div>
       </div>
-      <HazardWorkshop onOpen={() => engineRef.current?.pause()} />
+      <HazardWorkshop customMode={hud.mode === 5} designs={designs} onOpen={() => engineRef.current?.pause()} onDesign={design => {
+        const engine = engineRef.current;
+        if (!engine) return false;
+        engine.pause();
+        if (!engine.addDesign(design)) return false;
+        setDesigns([...engine.designs]); return true;
+      }} onPlay={() => { const engine = engineRef.current; if (!engine) return; engine.pause(); engine.selectMode(5); launch(); }} />
       <footer className="chrono-footer"><span className="footer-motto"><Orbit />ONE BUTTON. NO LIMITS.</span>{hud.progress.badges.length > 0 ? <span className="unlocks"><Trophy />{hud.progress.badges.length} BADGES · {hud.progress.skin + 1} TRAILS</span> : <span>BUILT FOR THE FLOW STATE <span className="text-primary mx-2">↗</span></span>}<span>CHRONO-TETHER © 2026</span></footer>
     </main>
   );

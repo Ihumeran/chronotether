@@ -244,7 +244,7 @@
 .section-label span { color: var(--primary); }
 .mode-hint { font-family: var(--font-mono); font-size: 8px; color: var(--muted-foreground); display: flex; align-items: center; gap: 6px; }
 .mode-hint svg { width: 11px; height: 11px; }
-.mode-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .mode-item { border: 1px solid var(--border); border-radius: 4px; padding: 19px 19px 17px; min-height: 109px; position: relative; overflow: hidden; background: var(--background); transition: border-color 200ms, background 200ms; }
 .mode-item.selected { border-color: color-mix(in oklab, var(--primary) 60%, var(--border)); background: color-mix(in oklab, var(--primary) 4%, var(--background)); }
 .mode-icon { width: 23px; height: 23px; color: var(--muted-foreground); margin-bottom: 11px; }
@@ -364,6 +364,11 @@
 .hazard-concept { border-left: 2px solid var(--primary); margin-top: 24px; padding-left: 18px; }
 .hazard-concept h3 { font-family: var(--font-display); font-size: 24px; }
 .hazard-concept p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.custom-designs { margin: 22px 0; }
+.custom-designs h3 { font-family: var(--font-mono); font-size: 12px; color: var(--primary); }
+.custom-designs ul { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0 20px; list-style: none; padding: 0; }
+.custom-designs li { display: flex; align-items: center; gap: 6px; color: var(--foreground); font-size: 13px; overflow-wrap: anywhere; }
+.custom-designs li svg { width: 14px; height: 14px; color: var(--primary); flex-shrink: 0; }
 .level-tracker { position: absolute; top: 60px; left: 28px; right: 28px; font-family: var(--font-mono); font-size: 9px; color: var(--gold); display: flex; gap: 15px; align-items: center; }
 .level-tracker progress { width: 100px; height: 5px; accent-color: var(--gold); }
 .ghost-tag { max-width: 48%; flex-wrap: wrap; }

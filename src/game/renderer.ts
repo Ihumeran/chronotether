@@ -167,8 +167,14 @@ export class ChronoRenderer {
   private hazard(h: Hazard, beatTime: number) {
     const c = this.ctx; const p = this.palette;
     const cycle = (beatTime / (60000 / 128) / h.beats + h.offset / 8) % 1;
-    c.save(); c.strokeStyle = h.active ? p.magenta : p.gold; c.fillStyle = c.strokeStyle;
+    c.save(); c.strokeStyle = h.active ? h.custom ? p[h.custom.color] : p.magenta : p.gold; c.fillStyle = c.strokeStyle;
     c.lineWidth = 2; c.shadowColor = c.strokeStyle; c.shadowBlur = h.active ? 9 : 0;
+    if (h.custom) {
+      c.font = '11px "IBM Plex Mono", monospace'; c.textAlign = 'center';
+      c.fillText(h.custom.name, h.bx, 150, 220);
+      c.fillText(h.active ? 'ACTIVE' : 'SAFE / CHARGING', h.bx, 166);
+      c.globalAlpha = h.active ? 1 : 0.4;
+    }
     switch (h.kind) {
       case 'spike':
         for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(h.x + i * 14 - 7, h.y); c.lineTo(h.x + i * 14, h.y - 22); c.lineTo(h.x + i * 14 + 7, h.y); c.closePath(); c.fill(); } break;

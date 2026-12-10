@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { hazardIdeaSchema, HAZARD_DESIGN_RULES } from '@/game/hazard-concept';
+import { customHazardSchema, CUSTOM_HAZARD_RULES } from '@/game/custom-hazards';
+import { z } from 'zod';
 
 export const Route = createFileRoute('/api/public/hazard')({
   server: { handlers: { POST: async ({ request }) => {
@@ -21,18 +23,29 @@ export const Route = createFileRoute('/api/public/hazard')({
       return 'The concept could not be completed. Your idea is still here; please try again later.';
     };
     try {
-      const stream = await streamResponse({ model: 'openai/gpt-6-astra', instructions: HAZARD_DESIGN_RULES, input: parsed.data.idea });
+      const playable = parsed.data.playable === true;
+      const stream = await streamResponse({ model: 'openai/gpt-6-astra', instructions: playable ? CUSTOM_HAZARD_RULES : HAZARD_DESIGN_RULES, input: parsed.data.idea,
+        ...(playable ? { text: { format: { type: 'json_schema' as const, name: 'playable_hazard', schema: z.toJSONSchema(customHazardSchema), strict: true } } } : {}),
+      });
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({ async start(controller) {
         let completed = false;
+        let output = '';
         try {
           for await (const event of stream) {
-            if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') controller.enqueue(encoder.encode(JSON.stringify({ text: event.delta }) + '\n'));
+            if (event.type === 'response.output_text.delta') {
+              output += event.delta;
+              controller.enqueue(encoder.encode(JSON.stringify(playable ? { progress: true } : { text: event.delta }) + '\n'));
+            }
+            if (event.type === 'response.refusal.delta') throw new Error('The model declined this hazard idea.');
             if (event.type === 'response.completed') completed = true;
             // The SDK throws GatewayError for failed/error frames during iteration.
             if (event.type === 'response.incomplete') throw new Error('Incomplete concept');
           }
-          controller.enqueue(encoder.encode(JSON.stringify(completed ? { done: true } : { error: 'The concept was not completed. Please try again later.' }) + '\n'));
+          if (completed && playable) {
+            const design = customHazardSchema.parse(JSON.parse(output));
+            controller.enqueue(encoder.encode(JSON.stringify({ design, done: true }) + '\n'));
+          } else controller.enqueue(encoder.encode(JSON.stringify(completed ? { done: true } : { error: 'The concept was not completed. Please try again later.' }) + '\n'));
         } catch (error) { controller.enqueue(encoder.encode(JSON.stringify({ error: explain(error) }) + '\n')); }
         finally { controller.close(); }
       } });

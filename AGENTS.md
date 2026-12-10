@@ -35,6 +35,7 @@ use the editor.
 - Read Canvas palette values from semantic CSS tokens; the renderer and interface must share the same visual system.
 - Store high scores, cosmetic unlocks, and achievements locally as explicitly requested; never access browser storage before hydration.
 
-- Keep hazard concepts in a same-origin, bounded-input streaming server route used by the in-game workshop; generate text only, never execute generated code or inject it into courses. This keeps AI ideas separate from the deterministic competition simulation.
+- Keep AI hazard design in the same-origin, bounded-input streaming workshop endpoint; playable designs must validate against a bounded preset schema, never execute generated code. Custom courses belong only to the separate endless design mode and do not share competitive ghosts.
+- Place one custom trap per section after the clear opening and give every custom trap a nonlethal half-cycle of at least four beats; this keeps player-designed runs navigable.
 - Base trap rendering and motion on simulation frames, and record a frame-zero ghost position; real runs then share the same course timing independent of pauses and rendering rate.
 - Advanced hazards replace base hazard packs and use at most two widely spaced slots per section; progression adds variety without compounding unavoidable collisions.

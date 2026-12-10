@@ -7,7 +7,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "CHRONO-TETHER — One Button. Infinite Momentum." },
-      { name: "description", content: "Play CHRONO-TETHER, a one-button neon action platformer with charged jumps, orbital slingshots, rhythm-synced flow, recorded ghost races, 50 levels, and an AI hazard workshop." },
+      { name: "description", content: "Play CHRONO-TETHER: one-button neon action, recorded ghost races, 50 levels, and Design Your Own Thoughts, an endless mode with playable AI-designed hazards." },
       { property: "og:title", content: "CHRONO-TETHER — Enter the Foundry" },
       { property: "og:description", content: "Bend time, chain slingshots, and chase the perfect supernova. One button. Infinite momentum." },
       { property: "og:type", content: "website" },

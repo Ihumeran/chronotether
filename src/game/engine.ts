@@ -4,6 +4,7 @@ import { OneButtonInput, chargePhase, nextFlow, onBeat, BPM, type Gesture } from
 import { BIOMES, MODES, PERKS, makeChunk, type Anchor, type Chunk } from './world';
 import { destructible, hits, levelInfo, moveHazard, MAX_LEVEL } from './obstacles';
 import { MAX_SAMPLES, SAMPLE_EVERY, addRun, courseKey, ghostPosition, loadGhosts, saveGhosts, type GhostRun, type GhostStore } from './ghosts';
+import { customHazardSchema, type CustomHazard } from './custom-hazards';
 
 export type GameStatus = 'ready' | 'running' | 'dead' | 'upgrade' | 'paused' | 'cleared';
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
@@ -22,7 +23,7 @@ export interface Snapshot {
   progress: Progress; level: number; levelName: string; levelTwist: string; levelHint: string; levelProgress: number;
   ghosts: number; ghostGap: number | null; ghostRank: number;
 }
-const emptyProgress = (): Progress => ({ best: [0, 0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0, level: 1 });
+const emptyProgress = (): Progress => ({ best: [0, 0, 0, 0, 0, 0], totalGems: 0, runs: 0, badges: [], skin: 0, level: 1 });
 export class ChronoEngine {
   physics = Matter.Engine.create({ gravity: { x: 0, y: 1, scale: 0.0015 }, enableSleeping: false });
   audio = new ChronoAudio();
@@ -60,6 +61,14 @@ export class ChronoEngine {
   recording: number[] = [];
   ghosts: GhostRun[] = [];
   ghostStore: GhostStore = {};
+  designs: CustomHazard[] = [];
+  addDesign(value: CustomHazard) {
+    const parsed = customHazardSchema.safeParse(value);
+    if (!parsed.success || this.status === 'running' || this.status === 'upgrade') return false;
+    this.designs = [...this.designs.slice(-7), parsed.data];
+    this.selectMode(5);
+    return true;
+  }
   finishX = Infinity;
   private lastHud = 0;
   private readyOffset = 0;
@@ -110,7 +119,7 @@ export class ChronoEngine {
     this.nextBoss = 1000; this.bossHP = 0; this.plasmaY = 650;
     this.winner = ''; this.flash = 0; this.shake = 0;
     this.frame = 0; this.recording = [220, 494];
-    this.ghosts = this.mode === 3 ? [] : this.ghostStore[courseKey(this.mode, this.level)] ?? [];
+    this.ghosts = this.mode === 3 || this.mode === 5 ? [] : this.ghostStore[courseKey(this.mode, this.level)] ?? [];
     this.finishX = this.mode === 4 ? (levelInfo(this.level).chunks + 1) * 1000 : Infinity;
     for (let i = 0; i < 3; i++) this.addChunk(i);
     const count = this.mode === 3 ? 2 : 1;
@@ -122,7 +131,7 @@ export class ChronoEngine {
     }
   }
   private addChunk(index: number) {
-    const chunk = makeChunk(index, this.mode, this.level);
+    const chunk = makeChunk(index, this.mode, this.level, this.designs);
     if (this.mode !== 1) {
       const body = Matter.Bodies.rectangle(index * 1000 + 500, 62, 1000, 30, { isStatic: true, friction: 0, label: 'floor' });
       chunk.tiles.push({ body, x: index * 1000, y: 47, w: 1000, h: 30, kind: 'floor', phase: 0 });
@@ -291,7 +300,7 @@ export class ChronoEngine {
   }
   private saveProgress() { try { localStorage.setItem('chrono-tether-v1', JSON.stringify(this.progress)); } catch { /* Best effort local persistence. */ } }
   private recordRun(cleared: boolean) {
-    if (this.mode === 3 || this.frame < 60) return;
+    if (this.mode === 3 || this.mode === 5 || this.frame < 60) return;
     const run: GhostRun = { distance: Math.floor(this.distance), cleared, frames: this.frame, date: Date.now(), path: this.recording };
     this.ghostStore = addRun(this.ghostStore, courseKey(this.mode, this.level), run, this.mode === 4 ? 3 : 4);
     saveGhosts(this.ghostStore);
@@ -437,7 +446,8 @@ export class ChronoEngine {
       this.chunks = this.chunks.filter(c => c.index >= Math.floor(lead.x / 1000) - 1);
     }
     if (this.mode === 4 && this.status === 'running' && this.player.body.position.x >= this.finishX) this.clearLevel();
-    if (this.distance >= this.nextBoss && this.bossHP === 0 && this.mode !== 1 && this.mode !== 4) {
+    if (this.mode === 5) this.sector = 1 + Math.floor(this.distance / 1000);
+    if (this.distance >= this.nextBoss && this.bossHP === 0 && this.mode !== 1 && this.mode !== 4 && this.mode !== 5) {
       this.bossHP = 100; this.bossX = lead.x + 500; this.bossShotAt = time;
     }
     if (this.bossHP > 0) {
