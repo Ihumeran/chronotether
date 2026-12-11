@@ -69,6 +69,14 @@ export class ChronoEngine {
     this.selectMode(5);
     return true;
   }
+  loadDesigns(values: readonly CustomHazard[]) {
+    if (this.status === 'running' || this.status === 'upgrade') return false;
+    const parsed = values.map(v => customHazardSchema.safeParse(v)).filter(r => r.success).map(r => r.data).slice(-8);
+    if (!parsed.length) return false;
+    this.designs = parsed;
+    this.selectMode(5);
+    return true;
+  }
   finishX = Infinity;
   private lastHud = 0;
   private readyOffset = 0;

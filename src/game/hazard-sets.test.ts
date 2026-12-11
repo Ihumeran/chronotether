@@ -1,0 +1,22 @@
+import { describe, it, expect } from 'vitest';
+import { saveSet, renameSet, deleteSet, parseSets, MAX_SETS } from './hazard-sets';
+import type { CustomHazard } from './custom-hazards';
+const d: CustomHazard = { name: 'Crystal Pendulum', concept: 'A neon crystal swings in a circle.', counterplay: 'Jump in the safe window.', kind: 'orbit', color: 'cyan', size: 18, amplitude: 60, periodBeats: 8 };
+describe('hazard sets', () => {
+  it('saves, renames and deletes a set', () => {
+    let sets = saveSet([], 'My Run', [d], 1);
+    expect(sets[0]?.name).toBe('My Run');
+    sets = renameSet(sets, 'set-1', 'Renamed');
+    expect(sets[0]?.name).toBe('Renamed');
+    expect(renameSet(sets, 'set-1', '  ')[0]?.name).toBe('Renamed');
+    expect(deleteSet(sets, 'set-1')).toEqual([]);
+  });
+  it('caps the number of saved sets', () => {
+    let sets = saveSet([], 'a', [d], 0);
+    for (let i = 1; i < 30; i++) sets = saveSet(sets, 'x', [d], i);
+    expect(sets).toHaveLength(MAX_SETS);
+  });
+  it('drops corrupted stored sets', () => {
+    expect(parseSets([{ id: 'x', name: 'bad', designs: [{ ...d, kind: 'eval' }], savedAt: 1 }])).toEqual([]);
+  });
+});

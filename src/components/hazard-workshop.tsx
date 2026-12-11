@@ -1,15 +1,22 @@
-import { useState } from 'react';
-import { FlaskConical, LoaderCircle, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { FlaskConical, LoaderCircle, Sparkles, Save, Play, Pencil, Trash2, Check } from 'lucide-react';
+import { loadSets, storeSets, saveSet, renameSet, deleteSet, type HazardSet } from '@/game/hazard-sets';
 import { Button } from '@/components/ui/button';
 import { hazardIdeaSchema } from '@/game/hazard-concept';
 import { customHazardSchema, type CustomHazard } from '@/game/custom-hazards';
 
-export function HazardWorkshop({ onOpen, customMode, designs, onDesign, onPlay }: { onOpen: () => void; customMode: boolean; designs: readonly CustomHazard[]; onDesign: (design: CustomHazard) => boolean; onPlay: () => void }) {
+export function HazardWorkshop({ onOpen, customMode, designs, onDesign, onPlay, onReplay }: { onOpen: () => void; customMode: boolean; designs: readonly CustomHazard[]; onDesign: (design: CustomHazard) => boolean; onPlay: () => void; onReplay: (designs: readonly CustomHazard[]) => boolean }) {
   const [open, setOpen] = useState(false);
   const [idea, setIdea] = useState('');
   const [concept, setConcept] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [sets, setSets] = useState<HazardSet[]>([]);
+  const [setName, setSetName] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  useEffect(() => { setSets(loadSets()); }, []);
+  const update = (next: HazardSet[]) => { setSets(next); storeSets(next); };
   async function generate() {
     if (busy) return;
     const parsed = hazardIdeaSchema.safeParse({ idea });
@@ -52,6 +59,13 @@ export function HazardWorkshop({ onOpen, customMode, designs, onDesign, onPlay }
       {error && <p role="alert" className="text-magenta">{error}</p>}
       {concept && <div className="hazard-concept" aria-live="polite"><h3>{busy ? 'Drafting concept' : error ? 'Partial concept' : 'Balanced concept'}</h3><p>{concept}</p></div>}
       {designs.length > 0 && <div className="custom-designs"><h3>YOUR HAZARDS · {designs.length}/8</h3><ul>{designs.map((design, i) => <li key={`${design.name}-${i}`}><Sparkles /><span>{design.name}</span></li>)}</ul><Button variant="launch" onClick={onPlay} disabled={busy}>PLAY YOUR THOUGHTS</Button></div>}
+      {designs.length > 0 && <div className="workshop-actions"><input aria-label="Set name" value={setName} maxLength={40} onChange={e => setSetName(e.target.value)} placeholder="Name this hazard set" className="set-input" /><Button variant="outline" onClick={() => { update(saveSet(sets, setName, designs)); setSetName(''); }}><Save />SAVE SET</Button></div>}
+      {sets.length > 0 && <div className="custom-designs"><h3>SAVED SETS · {sets.length}</h3><ul className="saved-sets">{sets.map(set => <li key={set.id}>
+        {editing === set.id ? <><input aria-label="New set name" value={draft} maxLength={40} autoFocus onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { update(renameSet(sets, set.id, draft)); setEditing(null); } }} className="set-input" /><Button size="icon" variant="ghost" aria-label="Confirm rename" onClick={() => { update(renameSet(sets, set.id, draft)); setEditing(null); }}><Check /></Button></>
+        : <><span className="min-w-0 truncate">{set.name} <small>· {set.designs.length} hazards</small></span><Button size="icon" variant="ghost" aria-label={`Rename ${set.name}`} onClick={() => { setEditing(set.id); setDraft(set.name); }}><Pencil /></Button></>}
+        <Button size="icon" variant="ghost" aria-label={`Replay ${set.name}`} disabled={busy} onClick={() => { if (!onReplay(set.designs)) setError('Pause your run before loading a set.'); }}><Play /></Button>
+        <Button size="icon" variant="ghost" aria-label={`Delete ${set.name}`} onClick={() => update(deleteSet(sets, set.id))}><Trash2 /></Button>
+      </li>)}</ul></div>}
       <p className="workshop-note">Adding a hazard prepares a fresh endless run. Your latest eight designs rotate through the course.</p>
     </div>}
   </section>;

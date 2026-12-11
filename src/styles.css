@@ -375,3 +375,7 @@
 * { letter-spacing: 0; }
 @media (max-width: 900px) and (min-width: 601px) { .mode-grid { grid-template-columns: repeat(3, 1fr); } .flow-pips { display: none; } }
 @media (max-width: 600px) { .header-status > span { display: none; } .level-tracker { left: 17px; right: 17px; font-size: 7px; flex-wrap: wrap; } .ghost-tag { max-width: 42%; } .workshop-actions button { font-size: 11px; } }
+
+.saved-sets li { display: grid; grid-template-columns: minmax(0,1fr) auto auto auto; align-items: center; gap: .25rem; }
+.saved-sets small { opacity: .6; }
+.set-input { min-width: 0; flex: 1; background: transparent; border: 1px solid var(--border); border-radius: .375rem; padding: .35rem .6rem; color: inherit; font: inherit; }
