@@ -170,10 +170,16 @@ export class ChronoRenderer {
     c.save(); c.strokeStyle = h.active ? h.custom ? p[h.custom.color] : p.magenta : p.gold; c.fillStyle = c.strokeStyle;
     c.lineWidth = 2; c.shadowColor = c.strokeStyle; c.shadowBlur = h.active ? 9 : 0;
     if (h.custom) {
-      c.font = '11px "IBM Plex Mono", monospace'; c.textAlign = 'center';
-      c.fillText(h.custom.name, h.bx, 150, 220);
-      c.fillText(h.active ? 'ACTIVE' : 'SAFE / CHARGING', h.bx, 166);
-      c.globalAlpha = h.active ? 1 : 0.4;
+      // Player-designed traps stay bright in their own colour; a charging ring shows the safe window.
+      const tone = p[h.custom.color];
+      c.strokeStyle = tone; c.fillStyle = tone; c.shadowColor = tone; c.shadowBlur = h.active ? 22 : 12; c.lineWidth = 3;
+      const ly = Math.max(60, Math.min(h.y, h.by) - h.size - 46);
+      c.font = '600 13px "IBM Plex Mono", monospace'; c.textAlign = 'center';
+      c.fillText(h.custom.name.toUpperCase(), h.bx, ly, 260);
+      c.font = '11px "IBM Plex Mono", monospace';
+      c.fillText(h.active ? '▲ ACTIVE — DODGE' : `SAFE · ${Math.max(1, Math.ceil((0.5 - cycle) * h.beats))} BEATS`, h.bx, ly + 16);
+      if (!h.active) { c.beginPath(); c.arc(h.x, h.y, h.size + 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (cycle * 2)); c.stroke(); c.globalAlpha = 0.65; }
+      c.translate(h.x, h.y); c.scale(1.5, 1.5); c.translate(-h.x, -h.y); c.lineWidth = 2;
     }
     switch (h.kind) {
       case 'spike':
