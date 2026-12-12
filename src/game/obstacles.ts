@@ -3,11 +3,14 @@ export function random(seed: number) { const x = Math.sin(seed * 127.1 + 311.7) 
 
 /** Every moving trap is timed in beats, so the course pulses with the soundtrack. */
 export const BEAT = 60000 / BPM;
-export type HazardKind = 'spike' | 'drone' | 'saw' | 'laser' | 'crusher' | 'pulse' | 'orbit' | 'flame' | 'sweeper' | 'mine' | 'vortex' | 'shuttle';
+export type HazardKind = 'spike' | 'drone' | 'saw' | 'laser' | 'crusher' | 'pulse' | 'orbit' | 'flame' | 'sweeper' | 'mine' | 'vortex' | 'shuttle' | 'boss';
+export type CustomMotion = 'preset' | 'follow' | 'vertical' | 'horizontal' | 'orbit' | 'hover';
+export type CustomAttack = 'none' | 'aimed' | 'radial';
 export interface Hazard {
   x: number; y: number; kind: HazardKind; dead: boolean;
   bx: number; by: number; amp: number; beats: number; offset: number; active: boolean; size: number;
-  custom?: { name: string; color: 'cyan' | 'gold' | 'magenta' };
+  attackCycle?: number;
+  custom?: { name: string; color: 'cyan' | 'gold' | 'magenta'; motion: CustomMotion; attack: CustomAttack };
 }
 export const SIGNATURES: { kind: HazardKind; name: string; hint: string }[] = [
   { kind: 'saw', name: 'BUZZSAW SHAFT', hint: 'Spinning blades rise and fall on the beat' },
@@ -44,7 +47,7 @@ export function makeHazard(kind: HazardKind, x: number, y: number, difficulty: n
     spike: [y, 0, 1, 31], drone: [y, 0, 1, 31],
     saw: [380, 90 + d * 40, 4, 22], laser: [60, 0, 4, 9], crusher: [70, 0, 8 - d * 2, 34],
     pulse: [y, 150 + d * 70, 4 - d * 2, 10], orbit: [330, 85 + d * 25, 8 - d * 4, 14], flame: [520, 220 + d * 80, 4 - d * 2, 15],
-    sweeper: [300, 160, 8 - d * 2, 8], mine: [330, 0.9 + d * 0.7, 1, 18], vortex: [330, 0.00015 + d * 0.0002, 1, 22], shuttle: [360, 65 + d * 25, 4, 24],
+    sweeper: [300, 160, 8 - d * 2, 8], mine: [330, 0.9 + d * 0.7, 1, 18], vortex: [330, 0.00015 + d * 0.0002, 1, 22], shuttle: [360, 65 + d * 25, 4, 24], boss: [260, 0, 8, 36],
   };
   const [by, amp, beats, size] = presets[kind];
   return { x, y: by, bx: x, by, kind, dead: false, amp, beats: Math.max(1, beats), offset, active: true, size };
@@ -65,7 +68,21 @@ export function moveHazard(h: Hazard, beatTime: number, target?: { x: number; y:
     case 'mine': if (target && Math.hypot(target.x - h.x, target.y - h.y) < 360) { const a = Math.atan2(target.y - h.y, target.x - h.x); h.x += Math.cos(a) * h.amp; h.y += Math.sin(a) * h.amp; } break;
     default: break;
   }
-  if (h.custom) h.active = cycle >= 0.5;
+  if (h.custom) {
+    const motion = h.custom.motion;
+    if (motion === 'vertical') h.y = h.by + wave * h.amp;
+    if (motion === 'horizontal') h.x = h.bx + wave * h.amp;
+    if (motion === 'orbit') { h.x = h.bx + Math.cos(cycle * Math.PI * 2) * h.amp; h.y = h.by + Math.sin(cycle * Math.PI * 2) * h.amp; }
+    if (motion === 'hover') h.y = h.by + wave * Math.min(28, h.amp);
+    if (motion === 'follow' && target) {
+      const followX = target.x - (h.kind === 'boss' ? 110 : 120);
+      const followY = Math.max(125, Math.min(450, target.y - (h.kind === 'boss' ? 95 : 55)));
+      h.x += (followX - h.x) * (h.kind === 'boss' ? 0.045 : 0.025);
+      if (h.kind === 'boss') h.x = Math.max(h.x, target.x - 125);
+      h.y += (followY - h.y) * (h.kind === 'boss' ? 0.035 : 0.025);
+    }
+    h.active = cycle >= 0.5;
+  }
   return cycle;
 }
 /** Ring radius for shockwave cores. */

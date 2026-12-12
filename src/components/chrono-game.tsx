@@ -166,7 +166,9 @@ export function ChronoGame() {
         if (!engine) return false;
         engine.pause();
         if (!engine.addDesign(design)) return false;
-        setDesigns([...engine.designs]); return true;
+        setDesigns([...engine.designs]);
+        launch();
+        return true;
       }} onPlay={() => { const engine = engineRef.current; if (!engine) return; engine.pause(); engine.selectMode(5); launch(); }} onReplay={sets => { const engine = engineRef.current; if (!engine) return false; engine.pause(); if (!engine.loadDesigns(sets)) return false; setDesigns([...engine.designs]); launch(); return true; }} />
       <footer className="chrono-footer"><span className="footer-motto"><Orbit />ONE BUTTON. NO LIMITS.</span>{hud.progress.badges.length > 0 ? <span className="unlocks"><Trophy />{hud.progress.badges.length} BADGES · {hud.progress.skin + 1} TRAILS</span> : <span>BUILT FOR THE FLOW STATE <span className="text-primary mx-2">↗</span></span>}<span>CHRONO-TETHER © 2026</span></footer>
     </main>

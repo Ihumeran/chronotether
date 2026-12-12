@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { hazardIdeaSchema, HAZARD_DESIGN_RULES } from '@/game/hazard-concept';
-import { customHazardSchema, CUSTOM_HAZARD_RULES } from '@/game/custom-hazards';
+import { customHazardSchema, CUSTOM_HAZARD_RULES, enforceIdeaBehavior } from '@/game/custom-hazards';
 import { z } from 'zod';
 
 export const Route = createFileRoute('/api/public/hazard')({
@@ -43,7 +43,7 @@ export const Route = createFileRoute('/api/public/hazard')({
             if (event.type === 'response.incomplete') throw new Error('Incomplete concept');
           }
           if (completed && playable) {
-            const design = customHazardSchema.parse(JSON.parse(output));
+            const design = enforceIdeaBehavior(customHazardSchema.parse(JSON.parse(output)), parsed.data.idea);
             controller.enqueue(encoder.encode(JSON.stringify({ design, done: true }) + '\n'));
           } else controller.enqueue(encoder.encode(JSON.stringify(completed ? { done: true } : { error: 'The concept was not completed. Please try again later.' }) + '\n'));
         } catch (error) { controller.enqueue(encoder.encode(JSON.stringify({ error: explain(error) }) + '\n')); }

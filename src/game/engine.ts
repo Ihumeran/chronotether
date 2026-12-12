@@ -2,9 +2,9 @@ import Matter from 'matter-js';
 import { ChronoAudio, soundtrackIntensity } from './audio';
 import { OneButtonInput, chargePhase, nextFlow, onBeat, BPM, type Gesture } from './input';
 import { BIOMES, MODES, PERKS, makeChunk, type Anchor, type Chunk } from './world';
-import { destructible, hits, levelInfo, moveHazard, MAX_LEVEL } from './obstacles';
+import { BEAT, destructible, hits, levelInfo, moveHazard, MAX_LEVEL, type Hazard } from './obstacles';
 import { MAX_SAMPLES, SAMPLE_EVERY, addRun, courseKey, ghostPosition, loadGhosts, saveGhosts, type GhostRun, type GhostStore } from './ghosts';
-import { customHazardSchema, type CustomHazard } from './custom-hazards';
+import { customHazardSchema, makeCustomBoss, type CustomHazard } from './custom-hazards';
 
 export type GameStatus = 'ready' | 'running' | 'dead' | 'upgrade' | 'paused' | 'cleared';
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
@@ -62,6 +62,8 @@ export class ChronoEngine {
   ghosts: GhostRun[] = [];
   ghostStore: GhostStore = {};
   designs: CustomHazard[] = [];
+  customBoss: Hazard | null = null;
+  private customBossSection = -1;
   addDesign(value: CustomHazard) {
     const parsed = customHazardSchema.safeParse(value);
     if (!parsed.success || this.status === 'running' || this.status === 'upgrade') return false;
@@ -125,6 +127,7 @@ export class ChronoEngine {
     this.cameraX = 0; this.cameraY = 0;
     this.distance = 0; this.sector = 1; this.perks = [];
     this.nextBoss = 1000; this.bossHP = 0; this.plasmaY = 650;
+    this.customBoss = null; this.customBossSection = -1;
     this.winner = ''; this.flash = 0; this.shake = 0;
     this.frame = 0; this.recording = [220, 494];
     this.ghosts = this.mode === 3 || this.mode === 5 ? [] : this.ghostStore[courseKey(this.mode, this.level)] ?? [];
@@ -362,7 +365,11 @@ export class ChronoEngine {
     const beatTime = this.frame * 1000 / 60;
     this.audio.intensity = soundtrackIntensity(this.distance, this.player.flow, this.bossHP > 0);
     const target = { ...this.player.body.position };
-    for (const chunk of this.chunks) for (const h of chunk.hazards) if (!h.dead) moveHazard(h, beatTime, target);
+    for (const chunk of this.chunks) for (const h of chunk.hazards) if (!h.dead) {
+      moveHazard(h, beatTime, target);
+      this.fireCustomAttack(h, beatTime, target);
+    }
+    this.updateCustomBoss(target, beatTime);
     this.frame++;
     if (this.frame % SAMPLE_EVERY === 0 && this.recording.length < MAX_SAMPLES * 2) this.recording.push(Math.round(target.x), Math.round(target.y));
     for (const r of this.racers) {
@@ -427,6 +434,12 @@ export class ChronoEngine {
           }
         }
       }
+      const customBoss = this.customBoss;
+      if (customBoss && !customBoss.dead && hits(customBoss, p.x, p.y, beatTime)) {
+        if (r.shield > time || r.invulnerable > time || r.slam) {
+          this.burst(customBoss.x, customBoss.y, customBoss.custom?.color ?? 'cyan', 8);
+        } else this.die(r);
+      }
       if (this.bossHP > 0 && Math.hypot(p.x - this.bossX, p.y - this.bossY) < 85) {
         if (r.invulnerable > time || r.slam || r.tether) { this.hitBoss(15); r.invulnerable = time + 500; }
         else this.die(r);
@@ -485,6 +498,34 @@ export class ChronoEngine {
     }
     this.projectiles = this.projectiles.filter(p => p.life > 0);
     if (this.particles.length > 600) this.particles.splice(0, this.particles.length - 600);
+  }
+  private updateCustomBoss(target: { x: number; y: number }, beatTime: number) {
+    if (this.mode !== 5) { this.customBoss = null; return; }
+    const section = Math.floor(target.x / 1000);
+    const design = section >= 1 ? this.designs[(section - 1) % this.designs.length] : undefined;
+    if (!design || design.kind !== 'boss') { this.customBoss = null; this.customBossSection = -1; return; }
+    if (this.customBossSection !== section || !this.customBoss) {
+      this.customBoss = makeCustomBoss(design, section, target);
+      this.customBossSection = section;
+    }
+    moveHazard(this.customBoss, beatTime, target);
+    this.fireCustomAttack(this.customBoss, beatTime, target);
+  }
+  private fireCustomAttack(h: Hazard, beatTime: number, target: { x: number; y: number }) {
+    const attack = h.custom?.attack;
+    if (!h.active || !attack || attack === 'none') return;
+    const cycle = Math.floor(beatTime / (BEAT * h.beats));
+    if (h.attackCycle === cycle) return;
+    h.attackCycle = cycle;
+    if (attack === 'aimed') {
+      const angle = Math.atan2(target.y - h.y, target.x - h.x);
+      this.projectiles.push({ x: h.x, y: h.y, vx: Math.cos(angle) * 5, vy: Math.sin(angle) * 5, reflected: false, life: 200 });
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const angle = i * Math.PI / 2;
+        this.projectiles.push({ x: h.x, y: h.y, vx: Math.cos(angle) * 3.5, vy: Math.sin(angle) * 3.5, reflected: false, life: 150 });
+      }
+    }
   }
   snapshot(): Snapshot {
     const r = this.player;

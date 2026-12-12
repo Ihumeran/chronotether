@@ -119,6 +119,7 @@ export class ChronoRenderer {
       }
       for (const hazard of chunk.hazards) if (!hazard.dead) this.hazard(hazard, game.frame * 1000 / 60);
     }
+    if (game.customBoss && !game.customBoss.dead) this.hazard(game.customBoss, game.frame * 1000 / 60);
     for (const [i, run] of game.ghosts.entries()) {
       const g = ghostPosition(run, game.frame);
       if (g.x < cameraX - 100 || g.x > cameraX + width + 100) continue;
@@ -174,10 +175,11 @@ export class ChronoRenderer {
       const tone = p[h.custom.color];
       c.strokeStyle = tone; c.fillStyle = tone; c.shadowColor = tone; c.shadowBlur = h.active ? 22 : 12; c.lineWidth = 3;
       const ly = Math.max(60, Math.min(h.y, h.by) - h.size - 46);
+      const labelX = h.custom.motion === 'follow' ? h.x : h.bx;
       c.font = '600 13px "IBM Plex Mono", monospace'; c.textAlign = 'center';
-      c.fillText(h.custom.name.toUpperCase(), h.bx, ly, 260);
+      c.fillText(h.custom.name.toUpperCase(), labelX, ly, 260);
       c.font = '11px "IBM Plex Mono", monospace';
-      c.fillText(h.active ? '▲ ACTIVE — DODGE' : `SAFE · ${Math.max(1, Math.ceil((0.5 - cycle) * h.beats))} BEATS`, h.bx, ly + 16);
+      c.fillText(h.active ? '▲ ACTIVE — DODGE' : `SAFE · ${Math.max(1, Math.ceil((0.5 - cycle) * h.beats))} BEATS`, labelX, ly + 16);
       if (!h.active) { c.beginPath(); c.arc(h.x, h.y, h.size + 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (cycle * 2)); c.stroke(); c.globalAlpha = 0.65; }
       c.translate(h.x, h.y); c.scale(1.5, 1.5); c.translate(-h.x, -h.y); c.lineWidth = 2;
     }
@@ -223,6 +225,18 @@ export class ChronoRenderer {
         for (let i = 0; i < 4; i++) { const angle = i * Math.PI / 2; c.beginPath(); c.moveTo(h.x + Math.cos(angle) * h.size, h.y + Math.sin(angle) * h.size); c.lineTo(h.x + Math.cos(angle) * (h.size + 8), h.y + Math.sin(angle) * (h.size + 8)); c.stroke(); } break;
       case 'drone':
         c.strokeRect(h.x - 16, h.y - 10, 32, 20); c.fillRect(h.x - 4, h.y - 3, 8, 6); break;
+      case 'boss': {
+        c.save(); c.translate(h.x, h.y);
+        for (let ring = 0; ring < 3; ring++) {
+          c.save(); c.rotate(beatTime * 0.0006 * (ring % 2 ? -1 : 1));
+          const radius = h.size + ring * 12; c.beginPath();
+          for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI * 2; const x = Math.cos(a) * radius; const y = Math.sin(a) * radius; if (i === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+          c.stroke(); c.restore();
+        }
+        this.diamond(0, 0, h.size * 0.55); c.fill();
+        c.fillStyle = p.background; this.diamond(0, 0, h.size * 0.25); c.fill();
+        c.restore(); break;
+      }
     }
     c.restore();
   }
